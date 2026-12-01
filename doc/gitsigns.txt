@@ -411,6 +411,9 @@ blame({opts}, {callback})                                   *gitsigns.blame()*
       d   [Diff] the file at the commit against its parent in a new tab.
       D   [Diff commit] in a file panel.
 
+    Closing the panel after reblaming returns the window to the buffer and
+    view it was blaming at first.
+
     The panel's 'filetype' is `gitsigns-blame`. It is set after the mappings
     above, so a |FileType| autocommand can override or extend them.
 

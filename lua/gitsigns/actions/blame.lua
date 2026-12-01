@@ -282,13 +282,22 @@ local function render(blame, win, main_win, buf_sha)
   return commit_lines, commit_summaries
 end
 
+--- @class (exact) Gitsigns.BlamePanelOrigin
+--- @field bufnr integer Buffer the source window showed before any reblame.
+--- @field view vim.fn.winsaveview.ret
+
+--- @class (exact) Gitsigns.BlamePanelState
+--- @field origin Gitsigns.BlamePanelOrigin
+--- @field reblaming boolean Whether the panel is closing to reblame.
+
 --- @async
 --- @param opts Gitsigns.BlameOpts?
 --- @param blame table<integer,Gitsigns.BlameInfo?>
 --- @param win integer
 --- @param revision? string
+--- @param panel Gitsigns.BlamePanelState
 --- @param parent? boolean
-local function reblame(opts, blame, win, revision, parent)
+local function reblame(opts, blame, win, revision, panel, parent)
   local blm_win = api.nvim_get_current_win()
   local lnum = api.nvim_win_get_cursor(blm_win)[1]
   local info = assert(blame[lnum])
@@ -312,6 +321,7 @@ local function reblame(opts, blame, win, revision, parent)
     return
   end
 
+  panel.reblaming = true
   vim.cmd.quit()
   api.nvim_set_current_win(win)
 
@@ -326,7 +336,7 @@ local function reblame(opts, blame, win, revision, parent)
   api.nvim_win_set_cursor(win, { new_lnum, 0 })
 
   async.schedule()
-  M.blame(opts)
+  M.blame(opts, panel.origin)
 end
 
 --- @async
@@ -521,7 +531,8 @@ local HL_DELAY_MS = 100
 
 --- @async
 --- @param opts Gitsigns.BlameOpts?
-function M.blame(opts)
+--- @param origin? Gitsigns.BlamePanelOrigin Set when reblaming.
+function M.blame(opts, origin)
   local bufnr = api.nvim_get_current_buf()
   local win = api.nvim_get_current_win()
   local bcache = cache[bufnr]
@@ -529,6 +540,12 @@ function M.blame(opts)
     log.dprint('Not attached')
     return
   end
+
+  --- @type Gitsigns.BlamePanelState
+  local panel = {
+    origin = origin or { bufnr = bufnr, view = vim.fn.winsaveview() },
+    reblaming = false,
+  }
 
   local lnum = nil
   bcache:get_blame(lnum, opts)
@@ -601,7 +618,7 @@ function M.blame(opts)
   })
 
   pmap('n', 'r', function()
-    async.run(reblame, opts, blame.entries, win, bcache.git_obj.revision):raise_on_error()
+    async.run(reblame, opts, blame.entries, win, bcache.git_obj.revision, panel):raise_on_error()
   end, {
     desc = 'Reblame at commit',
     buffer = blm_bufnr,
@@ -627,7 +644,9 @@ function M.blame(opts)
   })
 
   pmap('n', 'R', function()
-    async.run(reblame, opts, blame.entries, win, bcache.git_obj.revision, true):raise_on_error()
+    async
+      .run(reblame, opts, blame.entries, win, bcache.git_obj.revision, panel, true)
+      :raise_on_error()
   end, {
     desc = 'Reblame at commit parent',
     buffer = blm_bufnr,
@@ -791,6 +810,26 @@ function M.blame(opts)
       if api.nvim_win_is_valid(win) then
         cur_wlo.foldenable, cur_wlo.scrollbind, cur_wlo.wrap = unpack(cur_orig_wlo)
       end
+
+      -- After reblaming, the source window shows a past revision of the file.
+      -- Closing the panel ends the blame session, so return to the buffer and
+      -- view it started from, unless the window has moved on to another buffer.
+      local start = panel.origin
+      if panel.reblaming or start.bufnr == bufnr then
+        return
+      end
+      vim.schedule(function()
+        if
+          api.nvim_win_is_valid(win)
+          and api.nvim_win_get_buf(win) == bufnr
+          and api.nvim_buf_is_valid(start.bufnr)
+        then
+          api.nvim_win_set_buf(win, start.bufnr)
+          api.nvim_win_call(win, function()
+            vim.fn.winrestview(start.view)
+          end)
+        end
+      end)
     end,
   })
 
