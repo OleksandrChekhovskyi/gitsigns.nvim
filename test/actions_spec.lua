@@ -219,6 +219,63 @@ describe('actions', function()
     end
   end)
 
+  describe('commit view', function()
+    local source --- @type integer
+
+    before_each(function()
+      setup_test_repo()
+      edit(test_file)
+      wait_for_attach()
+      source = api.nvim_get_current_buf()
+    end)
+
+    --- @param open? 'vsplit'|'tabnew'
+    local function show(open)
+      exec_lua(function(open0)
+        local done = false
+        require('gitsigns').show('main', { open = open0 }, function(err)
+          assert(not err, err)
+          done = true
+        end)
+        assert(vim.wait(1000, function()
+          return done
+        end))
+      end, open)
+      eq('git', exec_lua('return vim.bo.filetype'))
+    end
+
+    it('describes the commit in b:gitsigns_commit', function()
+      show()
+      local commit = exec_lua('return vim.b.gitsigns_commit')
+      eq('main', commit.revision)
+      eq(vim.uv.fs_realpath(scratch), vim.uv.fs_realpath(commit.root))
+    end)
+
+    it('closes a split opened for the commit with q', function()
+      show('vsplit')
+      eq(2, #api.nvim_tabpage_list_wins(0))
+      feed('q')
+      eq(1, #api.nvim_tabpage_list_wins(0))
+      eq(source, api.nvim_get_current_buf())
+    end)
+
+    it('closes a tab page opened for the commit with q', function()
+      show('tabnew')
+      eq(2, #api.nvim_list_tabpages())
+      feed('q')
+      eq(1, #api.nvim_list_tabpages())
+      eq(source, api.nvim_get_current_buf())
+    end)
+
+    it('returns to the replaced buffer with q', function()
+      command('vsplit')
+      show()
+      feed('q')
+      eq(2, #api.nvim_tabpage_list_wins(0))
+      eq(source, api.nvim_get_current_buf())
+    end)
+  end)
+
   it('completes action command arguments', function()
     eq(true, vim.tbl_contains(complete('', 'vertical Gits '), 'attach'))
     eq({ '--bufnr=', '--force', '--trigger=' }, complete('', 'Gitsigns attach '))

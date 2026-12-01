@@ -65,6 +65,8 @@ function M.create_buf(repo, base, message)
   api.nvim_buf_set_lines(commit_buf, 0, -1, false, lines)
   vim.bo[commit_buf].modifiable = false
   vim.bo[commit_buf].buftype = 'nofile'
+  -- Before the filetype, so that FileType autocommands can use it.
+  vim.b[commit_buf].gitsigns_commit = { revision = base, root = repo.toplevel }
   vim.bo[commit_buf].filetype = message and 'gitcommit' or 'git'
   vim.bo[commit_buf].bufhidden = 'wipe'
 
@@ -118,6 +120,28 @@ local function goto_action(bufnr, commit_buf, ref_list, ref_list_ptr)
   end
 end
 
+--- Windows that show_commit() opened for a commit, rather than reused.
+--- @type table<integer,true>
+local commit_wins = {}
+
+--- Close a full commit view: close the window if it was opened for the
+--- commit, and otherwise show the buffer the commit view replaced.
+--- @param bufnr integer The buffer the commit view was opened from.
+local function close_commit(bufnr)
+  local win = api.nvim_get_current_win()
+  if commit_wins[win] and pcall(vim.cmd.close) then
+    return
+  end
+  local alt = vim.fn.bufnr('#')
+  local target = api.nvim_buf_is_valid(bufnr) and bufnr
+    or (alt > 0 and api.nvim_buf_is_valid(alt) and alt)
+  if target and target ~= api.nvim_win_get_buf(win) then
+    api.nvim_win_set_buf(win, target)
+  else
+    pcall(vim.cmd.close)
+  end
+end
+
 --- Open a full commit and install optional history and patch navigation mappings.
 --- @async
 --- @param base? string?
@@ -145,8 +169,13 @@ function M.show_commit(base, open, bufnr, ref_list, ref_list_ptr)
   local commit_buf = M.create_buf(bcache.git_obj.repo, base)
   if open ~= 'edit' then
     vim.cmd[open]({ mods = { keepalt = true } })
+    commit_wins[api.nvim_get_current_win()] = true
   end
   api.nvim_win_set_buf(0, commit_buf)
+
+  vim.keymap.set('n', 'q', function()
+    close_commit(bufnr)
+  end, { buffer = commit_buf, silent = true, desc = 'Close commit' })
 
   if config._commit_maps then
     vim.keymap.set('n', '<CR>', function()

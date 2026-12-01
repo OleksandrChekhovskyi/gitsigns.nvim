@@ -157,6 +157,13 @@ dictionary containing of the blame object for the current line. For complete
 list of keys, see the {blame_info} argument from
 |gitsigns-config-current_line_blame_formatter|.
 
+                                                           *b:gitsigns_commit*
+Commit buffers opened by |gitsigns.show()| and the |gitsigns.blame()| side
+panel set `b:gitsigns_commit`, before their 'filetype', to a dictionary with
+the keys:
+  • `revision`: The revision shown, as given.
+  • `root`: The top-level directory of the repository's working tree.
+
 ==============================================================================
 TEXT OBJECTS                                             *gitsigns-textobject*
 
