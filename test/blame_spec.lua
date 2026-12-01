@@ -222,6 +222,50 @@ describe('blame', function()
     eq(1, row)
   end)
 
+  it('keeps the side panel aligned when the windows are resized', function()
+    local lines = {} --- @type string[]
+    for i = 1, 100 do
+      lines[i] = 'line ' .. i
+    end
+    setup_test_repo({ test_file_text = lines })
+    setup_gitsigns(test_config)
+    edit(test_file)
+    wait_for_attach()
+    exec_lua(function()
+      vim.o.scrolloff = 5
+      vim.o.showtabline = 0
+      -- Like a tabline that appears once there is more than one window, the
+      -- resize lands after the panel has been aligned.
+      vim.api.nvim_create_autocmd('FileType', {
+        pattern = 'gitsigns-blame',
+        callback = function()
+          vim.schedule(function()
+            vim.o.showtabline = 2
+          end)
+        end,
+      })
+    end)
+    feed('60G')
+
+    open_blame_panel()
+
+    local function toplines()
+      return exec_lua(function()
+        local ret = {} --- @type integer[]
+        for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+          ret[#ret + 1] = vim.fn.getwininfo(w)[1].topline
+        end
+        return ret
+      end)
+    end
+
+    feed('<Ignore>')
+    expectf(function()
+      local resized = toplines()
+      eq(resized[1], resized[2])
+    end)
+  end)
+
   it('renders the default side-panel layout', function()
     setup_gitsigns(test_config)
     setup_test_repo({

@@ -665,13 +665,30 @@ function M.blame(opts)
     end,
   })
 
-  -- Update right-side extmarks on window resize
-  api.nvim_create_autocmd('WinResized', {
-    buffer = blm_bufnr,
+  local resize_autocmd = api.nvim_create_autocmd('WinResized', {
     group = group,
     callback = function()
-      local min_time, max_time = assert(cache[bufnr]):get_blame_times()
-      update_right_extmarks(blm_bufnr, blm_win, blame.entries, min_time, max_time)
+      local resized = vim.v.event.windows or {} --- @type integer[]
+      if not (vim.list_contains(resized, blm_win) or vim.list_contains(resized, win)) then
+        return
+      end
+      if not (api.nvim_win_is_valid(blm_win) and api.nvim_win_is_valid(win)) then
+        return
+      end
+
+      -- Neovim keeps each resized window's cursor at a similar relative
+      -- height, which can scroll the two windows by different amounts and
+      -- leave 'scrollbind' keeping them a line or more apart.
+      api.nvim_win_call(win, function()
+        vim.cmd.syncbind()
+      end)
+
+      -- Keep the heatmap at the right edge of the panel.
+      local bcache0 = cache[bufnr]
+      if bcache0 then
+        local min_time, max_time = bcache0:get_blame_times()
+        update_right_extmarks(blm_bufnr, blm_win, blame.entries, min_time, max_time)
+      end
     end,
   })
 
@@ -679,6 +696,7 @@ function M.blame(opts)
     pattern = tostring(blm_win),
     group = group,
     callback = function()
+      pcall(api.nvim_del_autocmd, resize_autocmd)
       if api.nvim_buf_is_valid(bufnr) then
         api.nvim_buf_clear_namespace(bufnr, ns, 0, -1)
       end
