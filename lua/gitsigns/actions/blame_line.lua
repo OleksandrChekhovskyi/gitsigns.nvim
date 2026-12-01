@@ -171,7 +171,10 @@ return function(opts)
 
   opts = opts or {}
 
-  local bufnr = api.nvim_get_current_buf()
+  -- In a blame side panel, show the blame of the blamed buffer's line,
+  -- which the panel's line lines up with.
+  local view_bufnr = api.nvim_get_current_buf()
+  local bufnr = require('gitsigns.actions.blame').get_panel_source(view_bufnr) or view_bufnr
   local bcache = cache[bufnr]
   if not bcache then
     return
@@ -191,7 +194,7 @@ return function(opts)
   local function is_stale()
     return not bcache:schedule()
       or api.nvim_get_current_buf() ~= popup_bufnr
-        and (api.nvim_get_current_buf() ~= bufnr or api.nvim_win_get_cursor(0)[1] ~= lnum)
+        and (api.nvim_get_current_buf() ~= view_bufnr or api.nvim_win_get_cursor(0)[1] ~= lnum)
   end
   local info = bcache:get_blame(lnum, opts)
   pcall(function()

@@ -99,6 +99,16 @@ local chars = {
 
 local M = {}
 
+--- The blamed buffer of each open side panel, keyed by panel buffer.
+--- @type table<integer,integer>
+local panel_sources = {}
+
+--- @param bufnr integer
+--- @return integer? source_bufnr The buffer blamed in side panel {bufnr}.
+function M.get_panel_source(bufnr)
+  return panel_sources[bufnr]
+end
+
 --- @class (exact) Gitsigns.BlameLineFormat
 --- @field chunks Gitsigns.BlameFmtChunk[]
 --- @field summary boolean
@@ -521,6 +531,14 @@ function M.blame(opts)
   local blm_bufnr = api.nvim_create_buf(false, true)
   api.nvim_win_set_buf(blm_win, blm_bufnr)
   api.nvim_buf_set_name(blm_bufnr, (bcache:get_rev_bufname():gsub('^gitsigns:', 'gitsigns-blame:')))
+  panel_sources[blm_bufnr] = bufnr
+  api.nvim_create_autocmd('BufWipeout', {
+    buffer = blm_bufnr,
+    once = true,
+    callback = function()
+      panel_sources[blm_bufnr] = nil
+    end,
+  })
 
   local commit_lines, commit_summaries = render(blame, blm_win, win, bcache.git_obj.revision)
 

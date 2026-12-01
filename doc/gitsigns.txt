@@ -425,10 +425,32 @@ blame({opts}, {callback})                                   *gitsigns.blame()*
                      Extra options passed to `git-blame`.
         {callback} (`(fun(err: string?))?`)
 
+get_blame({bufnr}, {lnum})                              *gitsigns.get_blame()*
+    Get the blame for a line from the blame already run for a buffer, for
+    example by |gitsigns.blame()|, |gitsigns.blame_line()| or
+    |gitsigns-config-current_line_blame|. Does not run git-blame.
+
+    In a |gitsigns.blame()| side panel, returns the blame of the matching line
+    of the blamed buffer.
+
+    Parameters: ~
+        {bufnr} (`integer?`): Buffer number, if not provided (or 0)
+                will use current buffer.
+        {lnum}  (`integer?`): Line number, defaults to the cursor line.
+
+    Returns: ~
+        (`Gitsigns.BlameInfoPublic?`): Blame of the line, with the same keys
+        as the {blame_info} of |gitsigns-config-current_line_blame_formatter|,
+        or `nil` if the line has not been blamed.
+        (`integer?`): The blamed buffer.
+
 blame_line({opts}, {callback})                         *gitsigns.blame_line()*
     Run git blame on the current line and show the results in a
     floating window. If already open, calling this will cause the
     window to get focus.
+
+    In a |gitsigns.blame()| side panel, shows the blame of the matching line
+    of the blamed buffer.
 
     Attributes: ~
         {async}

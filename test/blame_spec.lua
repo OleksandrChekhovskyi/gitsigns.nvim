@@ -336,6 +336,51 @@ describe('blame', function()
     eq(1, #helpers.api.nvim_list_tabpages())
   end)
 
+  describe('in the side panel', function()
+    before_each(function()
+      setup_gitsigns(test_config)
+      setup_test_repo({ test_file_text = { 'one', 'two' } })
+      write_to_file(test_file, { 'one', 'TWO' })
+      git('add', test_file)
+      git('commit', '-m', 'change second line')
+      edit(test_file)
+      wait_for_attach()
+      open_blame_panel()
+      feed('2G')
+    end)
+
+    it('gets the blame of the source line', function()
+      local result = exec_lua(function()
+        local info, bufnr = require('gitsigns').get_blame()
+        return {
+          summary = info and info.summary,
+          orig_lnum = info and info.orig_lnum,
+          is_source = bufnr ~= vim.api.nvim_get_current_buf() and vim.b[bufnr].gitsigns_head ~= nil,
+        }
+      end)
+      eq({ summary = 'change second line', orig_lnum = 2, is_source = true }, result)
+    end)
+
+    it('shows the blame of the source line in a popup', function()
+      exec_lua(function()
+        local async = require('gitsigns.async')
+        async.run(require('gitsigns.actions.blame_line')):wait(5000)
+      end)
+
+      expectf(function()
+        local lines = exec_lua(function()
+          local popup_win = require('gitsigns.popup').is_open('blame')
+          if not popup_win then
+            return {}
+          end
+          local popup_buf = vim.api.nvim_win_get_buf(popup_win)
+          return vim.api.nvim_buf_get_lines(popup_buf, 0, -1, false)
+        end)
+        eq('change second line', lines[2])
+      end)
+    end)
+  end)
+
   describe('blame_summary', function()
     --- Open the panel on a file whose first line is a single-line commit
     --- block followed by a two-line block, with the cursor on the first.

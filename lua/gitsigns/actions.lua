@@ -720,6 +720,9 @@ end
 --- floating window. If already open, calling this will cause the
 --- window to get focus.
 ---
+--- In a |gitsigns.blame()| side panel, shows the blame of the matching line
+--- of the blamed buffer.
+---
 --- Attributes:
 --- - {async}
 ---
@@ -733,6 +736,32 @@ end
 C.blame_line = function(args, _)
   --- @diagnostic disable-next-line: param-type-mismatch
   M.blame_line(args)
+end
+
+--- Get the blame for a line from the blame already run for a buffer, for
+--- example by |gitsigns.blame()|, |gitsigns.blame_line()| or
+--- |gitsigns-config-current_line_blame|. Does not run git-blame.
+---
+--- In a |gitsigns.blame()| side panel, returns the blame of the matching line
+--- of the blamed buffer.
+---
+--- @param bufnr? integer Buffer number, if not provided (or 0)
+---             will use current buffer.
+--- @param lnum? integer Line number, defaults to the cursor line.
+--- @return Gitsigns.BlameInfoPublic? : Blame of the line, with the same keys
+---   as the {blame_info} of |gitsigns-config-current_line_blame_formatter|,
+---   or `nil` if the line has not been blamed.
+--- @return integer? : The blamed buffer.
+M.get_blame = function(bufnr, lnum)
+  local view_bufnr = (bufnr == nil or bufnr == 0) and current_buf() or bufnr --[[@as integer]]
+  lnum = lnum or api.nvim_win_get_cursor(0)[1]
+  bufnr = require('gitsigns.actions.blame').get_panel_source(view_bufnr) or view_bufnr
+  local bcache = cache[bufnr]
+  local info = bcache and bcache.blame and bcache.blame.entries[lnum]
+  if not info then
+    return
+  end
+  return util.convert_blame_info(info), bufnr
 end
 
 --- Run git-blame on the current file and open the results
