@@ -16,6 +16,7 @@ return {
     blame_line = {
       flags = {
         full = false,
+        hunk = false,
         ignore_whitespace = false,
       },
     },

@@ -461,6 +461,10 @@ blame_line({opts}, {callback})                         *gitsigns.blame_line()*
     Parameters: ~
         {opts}     (`Gitsigns.LineBlameOpts?`): Additional options.
                    • {full}: (`boolean?`)
+                     Show the full commit message, and the hunk the commit
+                     changed at the line, instead of only the summary.
+                   • {hunk}: (`boolean?`)
+                     With {full}, whether to show the hunk. Defaults to `true`.
                    • {ignore_whitespace}: (`boolean?`)
                      Ignore whitespace when running blame.
                    • {extra_opts}: (`string[]?`)

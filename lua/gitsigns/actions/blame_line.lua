@@ -150,17 +150,23 @@ end
 --- @param bufnr integer
 --- @param info Gitsigns.BlameInfoPublic
 --- @param repo Gitsigns.Repo
+--- @param with_hunk boolean
 --- @return Gitsigns.LineSpec[]
-local function build_full_blame_body(bufnr, info, repo)
+local function build_full_blame_body(bufnr, info, repo, with_hunk)
   local body0 = repo:command({ 'show', '-s', '--format=%B', info.sha }, { text = true })
   local body = table.concat(body0, '\n')
-  return vim.list_extend({
-    { { body, 'NormalFloat' } },
-  }, create_blame_hunk_linespec(bufnr, repo, info))
+  local ret = { { { body, 'NormalFloat' } } } --- @type Gitsigns.LineSpec[]
+  if with_hunk then
+    vim.list_extend(ret, create_blame_hunk_linespec(bufnr, repo, info))
+  end
+  return ret
 end
 
 --- @class (exact) Gitsigns.LineBlameOpts : Gitsigns.BlameOpts
---- @field full? boolean
+--- @field full? boolean Show the full commit message, and the hunk the
+---   commit changed at the line, instead of only the summary.
+--- @field hunk? boolean With {full}, whether to show the hunk. Defaults to
+---   `true`.
 
 --- @async
 --- @param opts Gitsigns.LineBlameOpts?
@@ -215,7 +221,7 @@ return function(opts)
   end
 
   local repo = bcache.git_obj.repo
-  local body = opts.full and build_full_blame_body(bufnr, result, repo)
+  local body = opts.full and build_full_blame_body(bufnr, result, repo, opts.hunk ~= false)
     or { { { result.summary, 'NormalFloat' } } }
   local blame_linespec = { create_blame_title_linespec(result, repo, false) }
   vim.list_extend(blame_linespec, body)

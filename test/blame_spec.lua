@@ -361,6 +361,47 @@ describe('blame', function()
       eq({ summary = 'change second line', orig_lnum = 2, is_source = true }, result)
     end)
 
+    --- @param opts Gitsigns.LineBlameOpts
+    --- @return string[]
+    local function popup_lines(opts)
+      exec_lua(function(opts0)
+        local async = require('gitsigns.async')
+        async.run(require('gitsigns.actions.blame_line'), opts0):wait(5000)
+      end, opts)
+      local lines --- @type string[]
+      expectf(function()
+        lines = exec_lua(function()
+          local popup_win = require('gitsigns.popup').is_open('blame')
+          if not popup_win then
+            return {}
+          end
+          local popup_buf = vim.api.nvim_win_get_buf(popup_win)
+          return vim.api.nvim_buf_get_lines(popup_buf, 0, -1, false)
+        end)
+        eq('change second line', lines[2])
+      end)
+      return lines
+    end
+
+    --- @param lines string[]
+    --- @return boolean
+    local function has_hunk(lines)
+      for _, line in ipairs(lines) do
+        if line:match('^Hunk %d+ of %d+') then
+          return true
+        end
+      end
+      return false
+    end
+
+    it('shows the full message with the hunk', function()
+      eq(true, has_hunk(popup_lines({ full = true })))
+    end)
+
+    it('shows the full message without the hunk', function()
+      eq(false, has_hunk(popup_lines({ full = true, hunk = false })))
+    end)
+
     it('shows the blame of the source line in a popup', function()
       exec_lua(function()
         local async = require('gitsigns.async')
