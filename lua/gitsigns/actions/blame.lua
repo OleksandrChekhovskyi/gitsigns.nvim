@@ -669,7 +669,8 @@ function M.blame(opts)
 
   local group = api.nvim_create_augroup('GitsignsBlame', {})
 
-  api.nvim_create_autocmd({ 'BufHidden', 'QuitPre' }, {
+  -- Revision buffers from reblaming are wiped rather than hidden.
+  api.nvim_create_autocmd({ 'BufHidden', 'BufUnload', 'QuitPre' }, {
     buffer = bufnr,
     group = group,
     once = true,

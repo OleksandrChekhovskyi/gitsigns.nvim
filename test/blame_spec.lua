@@ -457,6 +457,45 @@ describe('blame', function()
     end)
   end)
 
+  describe('after reblaming', function()
+    local source_buf --- @type integer
+    local source_win --- @type integer
+
+    before_each(function()
+      setup_gitsigns(test_config)
+      setup_test_repo({ test_file_text = { 'one', 'two', 'three' } })
+      write_to_file(test_file, { 'one', 'two', 'THREE' })
+      git('add', test_file)
+      git('commit', '-m', 'change last line')
+      edit(test_file)
+      wait_for_attach()
+      source_buf = helpers.api.nvim_get_current_buf()
+      source_win = helpers.api.nvim_get_current_win()
+      feed('3G')
+      open_blame_panel()
+
+      local blame_buf = helpers.api.nvim_get_current_buf()
+      feed('1G')
+      feed('r')
+      expectf(function()
+        return exec_lua(function(previous_buf)
+          return vim.bo.filetype == 'gitsigns-blame'
+            and vim.api.nvim_get_current_buf() ~= previous_buf
+        end, blame_buf)
+      end)
+      eq(false, helpers.api.nvim_win_get_buf(source_win) == source_buf)
+    end)
+
+    it('closes the panel when the window moves on to another buffer', function()
+      helpers.api.nvim_set_current_win(source_win)
+      feed(':enew<CR>')
+      local new_buf = helpers.api.nvim_get_current_buf()
+      helpers.sleep(50)
+      eq(new_buf, helpers.api.nvim_win_get_buf(source_win))
+      eq(1, #helpers.api.nvim_tabpage_list_wins(0))
+    end)
+  end)
+
   describe('blame_summary', function()
     --- Open the panel on a file whose first line is a single-line commit
     --- block followed by a two-line block, with the cursor on the first.
