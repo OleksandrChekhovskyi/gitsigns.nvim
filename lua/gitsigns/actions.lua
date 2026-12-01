@@ -744,8 +744,14 @@ end
 ---        open.
 ---   s   [Show commit] in a vertical split.
 ---   S   [Show commit] in a new tab.
+---   e   [Show commit] in the current window.
 ---   r   [Reblame at commit]
+---   R   [Reblame at commit parent]
+---   d   [Diff] the file at the commit against its parent in a new tab.
 ---   D   [Diff commit] in a file panel.
+---
+--- The panel's 'filetype' is `gitsigns-blame`. It is set after the mappings
+--- above, so a |FileType| autocommand can override or extend them.
 ---
 --- Attributes:
 --- - {async}

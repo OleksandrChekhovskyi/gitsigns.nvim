@@ -313,6 +313,29 @@ describe('blame', function()
     eq(false, has_hl(result.row_hls, 2, 'Comment'))
   end)
 
+  it('lets FileType autocommands override side-panel mappings', function()
+    setup_gitsigns(test_config)
+    setup_test_repo({ test_file_text = { 'one', 'two' } })
+    exec_lua(function()
+      vim.api.nvim_create_autocmd('FileType', {
+        pattern = 'gitsigns-blame',
+        callback = function(ev)
+          vim.keymap.set('n', 'd', function()
+            vim.g.custom_blame_d = true
+          end, { buffer = ev.buf })
+        end,
+      })
+    end)
+
+    edit(test_file)
+    wait_for_attach()
+    open_blame_panel()
+    feed('d')
+
+    eq(true, exec_lua('return vim.g.custom_blame_d'))
+    eq(1, #helpers.api.nvim_list_tabpages())
+  end)
+
   describe('blame_summary', function()
     --- Open the panel on a file whose first line is a single-line commit
     --- block followed by a two-line block, with the cursor on the first.

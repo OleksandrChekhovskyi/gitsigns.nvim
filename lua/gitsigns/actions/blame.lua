@@ -528,7 +528,6 @@ function M.blame(opts)
   blm_bo.buftype = 'nofile'
   blm_bo.bufhidden = 'wipe'
   blm_bo.modifiable = false
-  blm_bo.filetype = 'gitsigns-blame'
 
   local blm_wlo = vim.wo[blm_win][0]
   blm_wlo.foldcolumn = '0'
@@ -712,6 +711,9 @@ function M.blame(opts)
   })
 
   sync_cursors(group, { win, blm_win })
+
+  -- Last, so that FileType autocommands can override the mappings above.
+  blm_bo.filetype = 'gitsigns-blame'
 end
 
 return M
