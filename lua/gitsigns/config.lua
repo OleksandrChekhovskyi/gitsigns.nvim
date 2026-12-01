@@ -102,6 +102,7 @@ local validate = vim.validate
 --- @field current_line_blame_opts Gitsigns.CurrentLineBlameOpts
 --- @field blame_formatter? string|Gitsigns.BlameFormatterFun
 --- @field blame_summary boolean|'inline'
+--- @field blame_highlight_delay integer
 --- @field preview_config vim.api.keyset.win_config
 --- @field auto_attach boolean
 --- @field attach_to_untracked boolean
@@ -826,6 +827,18 @@ M.schema = {
 
       A |gitsigns-config-blame_formatter| that suppresses the summary takes
       precedence.
+    ]],
+  },
+
+  blame_highlight_delay = {
+    type = 'number',
+    default = 100,
+    description = [[
+      How long the cursor must rest on a commit in the `:Gitsigns blame` side
+      panel before the highlight moves to the lines of that commit (in
+      milliseconds). Until then, the previous commit stays highlighted, so a
+      longer delay avoids repainting large parts of the screen while moving
+      across several commits.
     ]],
   },
 

@@ -457,6 +457,35 @@ describe('blame', function()
     end)
   end)
 
+  it('highlights the commit after blame_highlight_delay', function()
+    setup_gitsigns(vim.tbl_extend('force', test_config, {
+      blame_summary = 'inline',
+      blame_highlight_delay = 500,
+    }))
+    setup_test_repo({ test_file_text = { 'one', 'two' } })
+    write_to_file(test_file, { 'ONE', 'two' })
+    git('add', test_file)
+    git('commit', '-m', 'change first line')
+    edit(test_file)
+    wait_for_attach()
+    local source_buf = helpers.api.nvim_get_current_buf()
+    open_blame_panel()
+
+    local function count_highlights()
+      return exec_lua(function(buf)
+        local ns = assert(vim.api.nvim_get_namespaces().gitsigns_blame_win_hl)
+        return #vim.api.nvim_buf_get_extmarks(buf, ns, 0, -1, {})
+      end, source_buf)
+    end
+
+    feed('2G')
+    helpers.sleep(250)
+    eq(0, count_highlights())
+    expectf(function()
+      eq(1, count_highlights())
+    end)
+  end)
+
   describe('after reblaming', function()
     local source_buf --- @type integer
     local source_win --- @type integer

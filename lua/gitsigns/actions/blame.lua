@@ -525,10 +525,6 @@ local function pmap(mode, lhs, cb, opts)
   end, opts)
 end
 
---- How long the cursor must rest on a commit in the panel before its lines
---- are highlighted.
-local HL_DELAY_MS = 100
-
 --- @async
 --- @param opts Gitsigns.BlameOpts?
 --- @param origin? Gitsigns.BlamePanelOrigin Set when reblaming.
@@ -747,7 +743,7 @@ function M.blame(opts, origin)
     callback = function()
       hl_timer:stop()
       if get_hl_key(api.nvim_win_get_cursor(blm_win)[1]) ~= hl_key then
-        hl_timer:start(HL_DELAY_MS, 0, vim.schedule_wrap(update_hl))
+        hl_timer:start(config.blame_highlight_delay, 0, vim.schedule_wrap(update_hl))
       end
     end,
   })

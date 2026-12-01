@@ -1249,6 +1249,15 @@ blame_summary                                  *gitsigns-config-blame_summary*
     A |gitsigns-config-blame_formatter| that suppresses the summary takes
     precedence.
 
+blame_highlight_delay                  *gitsigns-config-blame_highlight_delay*
+    Type: `number`, Default: `100`
+
+    How long the cursor must rest on a commit in the `:Gitsigns blame` side
+    panel before the highlight moves to the lines of that commit (in
+    milliseconds). Until then, the previous commit stays highlighted, so a
+    longer delay avoids repainting large parts of the screen while moving
+    across several commits.
+
 trouble                                              *gitsigns-config-trouble*
     Type: `boolean`, Default: true if installed
 
