@@ -3,7 +3,8 @@ local BlameFormatter = require('gitsigns.blame_formatter')
 local cache = require('gitsigns.cache').cache
 local config = require('gitsigns.config').config
 local log = require('gitsigns.debug.log')
-local error_once = require('gitsigns.message').error_once
+local message = require('gitsigns.message')
+local error_once = message.error_once
 local util = require('gitsigns.util')
 
 local get_temp_hl = require('gitsigns.highlight').get_temp_hl
@@ -280,9 +281,21 @@ local function reblame(opts, blame, win, revision, parent)
   local blm_win = api.nvim_get_current_win()
   local lnum = api.nvim_win_get_cursor(blm_win)[1]
   local info = assert(blame[lnum])
-  local sha = info.commit.sha
+  if tonumber(info.commit.sha, 16) == 0 then
+    return
+  end
+
+  -- Git reports the line's file name and line number at the blamed commit,
+  -- and where that file was in the parent the line came from. Neither path
+  -- needs to match the current one after a rename.
+  local sha, path, new_lnum = info.commit.sha, info.filename, info.orig_lnum
   if parent then
-    sha = sha .. '^'
+    local previous_sha, previous_filename = info.previous_sha, info.previous_filename
+    if not previous_sha or not previous_filename then
+      message.warn('The file did not exist before commit %s', info.commit.abbrev_sha)
+      return
+    end
+    sha, path = previous_sha, previous_filename
   end
   if sha == revision then
     return
@@ -291,17 +304,14 @@ local function reblame(opts, blame, win, revision, parent)
   vim.cmd.quit()
   api.nvim_set_current_win(win)
 
-  local did_attach = require('gitsigns.actions.diffthis').show(sha, {
-    -- Git reports the filename at the blamed commit itself.
-    path = not parent and info.filename or nil,
-  })
+  local did_attach = require('gitsigns.actions.diffthis').show(sha, { path = path })
   if not did_attach then
     return
   end
 
   local src_buf = api.nvim_win_get_buf(win)
   local line_count = api.nvim_buf_line_count(src_buf)
-  local new_lnum = math.min(lnum, line_count)
+  new_lnum = math.max(1, math.min(new_lnum, line_count))
   api.nvim_win_set_cursor(win, { new_lnum, 0 })
 
   async.schedule()

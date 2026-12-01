@@ -123,8 +123,11 @@ describe('blame', function()
   end)
 
   --- @param file string
-  --- @return string[]
-  local function reblame_first_line(file)
+  --- @param lnum integer
+  --- @param key 'r'|'R'
+  --- @return string[] lines
+  --- @return integer row
+  local function reblame_line(file, lnum, key)
     setup_gitsigns(test_config)
     edit(file)
     wait_for_attach()
@@ -133,8 +136,8 @@ describe('blame', function()
     open_blame_panel()
     local blame_buf = helpers.api.nvim_get_current_buf()
 
-    feed('gg')
-    feed('r')
+    feed(lnum .. 'G')
+    feed(key)
 
     expectf(function()
       local reopened = exec_lua(function(previous_buf)
@@ -145,7 +148,14 @@ describe('blame', function()
     end)
 
     local source_buf = helpers.api.nvim_win_get_buf(source_win)
-    return helpers.api.nvim_buf_get_lines(source_buf, 0, -1, false)
+    local lines = helpers.api.nvim_buf_get_lines(source_buf, 0, -1, false)
+    return lines, helpers.api.nvim_win_get_cursor(source_win)[1]
+  end
+
+  --- @param file string
+  --- @return string[]
+  local function reblame_first_line(file)
+    return (reblame_line(file, 1, 'r'))
   end
 
   it('reblames a commit before a rename and later rewrite', function()
@@ -180,6 +190,36 @@ describe('blame', function()
     git('commit', '-m', 'rename file')
 
     eq(original_lines, reblame_first_line(renamed_file))
+  end)
+
+  it('reblames the parent of a commit before a rename', function()
+    setup_test_repo({ test_file_text = { 'one', 'two' } })
+    write_to_file(test_file, { 'one', 'TWO' })
+    git('add', test_file)
+    git('commit', '-m', 'change second line')
+
+    local renamed_file = scratch .. '/renamed.txt'
+    git('mv', test_file, renamed_file)
+    git('commit', '-m', 'rename file')
+
+    -- Rewrite the rest so that Git no longer pairs the two paths as a rename
+    -- when diffing the index against the parent.
+    write_to_file(renamed_file, { 'new', 'TWO', 'replacement', 'another' })
+    git('add', renamed_file)
+    git('commit', '-m', 'rewrite renamed file')
+
+    eq({ 'one', 'two' }, (reblame_line(renamed_file, 2, 'R')))
+  end)
+
+  it('moves the cursor to the line in the reblamed revision', function()
+    setup_test_repo({ test_file_text = { 'one', 'two', 'three', 'four' } })
+    write_to_file(test_file, { 'new one', 'new two', 'one', 'two', 'three', 'four' })
+    git('add', test_file)
+    git('commit', '-m', 'prepend lines')
+
+    local lines, row = reblame_line(test_file, 3, 'r')
+    eq({ 'one', 'two', 'three', 'four' }, lines)
+    eq(1, row)
   end)
 
   it('renders the default side-panel layout', function()
