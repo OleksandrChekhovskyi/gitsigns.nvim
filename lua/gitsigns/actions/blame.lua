@@ -10,6 +10,7 @@ local util = require('gitsigns.util')
 local get_temp_hl = require('gitsigns.highlight').get_temp_hl
 
 local api = vim.api
+local uv = vim.uv
 
 local hash_colors = {} --- @type table<integer,string>
 
@@ -397,14 +398,27 @@ local function menu(name, items)
   end
 end
 
---- @param bufnr integer
---- @param blm_win integer
---- @param blame table<integer,Gitsigns.BlameInfo?>
+--- Whether the panel shows the summary of the single-line commit block at
+--- {lnum} in a virtual line while the cursor is on it.
+--- @param lnum integer
 --- @param commit_lines table<integer,true>
 --- @param commit_summaries table<integer,boolean>
-local function on_cursor_moved(bufnr, blm_win, blame, commit_lines, commit_summaries)
-  local blm_bufnr = api.nvim_get_current_buf()
-  local lnum = api.nvim_win_get_cursor(blm_win)[1]
+--- @return boolean
+local function expands_summary(lnum, commit_lines, commit_summaries)
+  return config.blame_summary == true
+    and commit_lines[lnum] == true
+    and commit_lines[lnum + 1] == true
+    and commit_summaries[lnum] ~= false
+end
+
+--- Highlight the lines of the commit at {lnum} in the panel and the source
+--- buffer.
+--- @param bufnr integer
+--- @param blm_bufnr integer
+--- @param lnum integer
+--- @param blame table<integer,Gitsigns.BlameInfo?>
+--- @param expand boolean Show the summary of the commit block at {lnum}.
+local function highlight_commit(bufnr, blm_bufnr, lnum, blame, expand)
   local cur_sha = assert(blame[lnum]).commit.abbrev_sha
   for i, info in pairs(blame) do
     if info.commit.abbrev_sha == cur_sha then
@@ -414,12 +428,7 @@ local function on_cursor_moved(bufnr, blm_win, blame, commit_lines, commit_summa
     end
   end
 
-  if
-    config.blame_summary == true
-    and commit_lines[lnum]
-    and commit_lines[lnum + 1]
-    and commit_summaries[lnum] ~= false
-  then
+  if expand then
     local blame_info = assert(blame[lnum])
     local hash_hl = get_hash_color(blame_info.commit.abbrev_sha)
     api.nvim_buf_set_extmark(blm_bufnr, ns_hl, lnum - 1, 0, {
@@ -505,6 +514,10 @@ local function pmap(mode, lhs, cb, opts)
     return '<esc>'
   end, opts)
 end
+
+--- How long the cursor must rest on a commit in the panel before its lines
+--- are highlighted.
+local HL_DELAY_MS = 100
 
 --- @async
 --- @param opts Gitsigns.BlameOpts?
@@ -667,23 +680,70 @@ function M.blame(opts)
     end,
   })
 
-  api.nvim_create_autocmd({ 'CursorMoved', 'BufLeave' }, {
-    buffer = blm_bufnr,
-    group = group,
-    callback = function()
-      api.nvim_buf_clear_namespace(blm_bufnr, ns_hl, 0, -1)
-      if api.nvim_buf_is_valid(bufnr) then
-        api.nvim_buf_clear_namespace(bufnr, ns_hl, 0, -1)
-      end
-    end,
-  })
+  -- Highlight the lines of the commit under the cursor. These can span the
+  -- whole screen in both windows, so repainting them as soon as the cursor
+  -- reaches another commit makes large areas flash while it moves. Keep the
+  -- current highlight while the cursor moves on, and switch to the next
+  -- commit in one step once the cursor rests on it.
+  local hl_key --- @type string? Commit (and expanded summary line) highlighted
+  local hl_timer = assert(uv.new_timer())
 
-  -- Highlight the same commit under the cursor
+  --- @param row integer
+  --- @return string
+  local function get_hl_key(row)
+    local key = assert(blame.entries[row]).commit.sha
+    if expands_summary(row, commit_lines, commit_summaries) then
+      key = key .. ':' .. row
+    end
+    return key
+  end
+
+  local function clear_hl()
+    hl_key = nil
+    api.nvim_buf_clear_namespace(blm_bufnr, ns_hl, 0, -1)
+    if api.nvim_buf_is_valid(bufnr) then
+      api.nvim_buf_clear_namespace(bufnr, ns_hl, 0, -1)
+    end
+  end
+
+  local function update_hl()
+    if api.nvim_get_current_buf() ~= blm_bufnr or not api.nvim_buf_is_valid(bufnr) then
+      return
+    end
+    local row = api.nvim_win_get_cursor(blm_win)[1]
+    local key = get_hl_key(row)
+    if key == hl_key then
+      return
+    end
+    clear_hl()
+    hl_key = key
+    local expand = expands_summary(row, commit_lines, commit_summaries)
+    highlight_commit(bufnr, blm_bufnr, row, blame.entries, expand)
+  end
+
   api.nvim_create_autocmd('CursorMoved', {
     buffer = blm_bufnr,
     group = group,
     callback = function()
-      on_cursor_moved(bufnr, blm_win, blame.entries, commit_lines, commit_summaries)
+      hl_timer:stop()
+      if get_hl_key(api.nvim_win_get_cursor(blm_win)[1]) ~= hl_key then
+        hl_timer:start(HL_DELAY_MS, 0, vim.schedule_wrap(update_hl))
+      end
+    end,
+  })
+
+  api.nvim_create_autocmd('BufEnter', {
+    buffer = blm_bufnr,
+    group = group,
+    callback = update_hl,
+  })
+
+  api.nvim_create_autocmd('BufLeave', {
+    buffer = blm_bufnr,
+    group = group,
+    callback = function()
+      hl_timer:stop()
+      clear_hl()
     end,
   })
 
@@ -719,8 +779,13 @@ function M.blame(opts)
     group = group,
     callback = function()
       pcall(api.nvim_del_autocmd, resize_autocmd)
+      if not hl_timer:is_closing() then
+        hl_timer:stop()
+        hl_timer:close()
+      end
       if api.nvim_buf_is_valid(bufnr) then
         api.nvim_buf_clear_namespace(bufnr, ns, 0, -1)
+        api.nvim_buf_clear_namespace(bufnr, ns_hl, 0, -1)
       end
       if api.nvim_win_is_valid(win) then
         cur_wlo.foldenable, cur_wlo.scrollbind, cur_wlo.wrap = unpack(cur_orig_wlo)

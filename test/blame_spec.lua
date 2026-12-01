@@ -381,6 +381,82 @@ describe('blame', function()
     end)
   end)
 
+  describe('commit highlight', function()
+    local source_buf --- @type integer
+
+    before_each(function()
+      -- Without the expanded summary's filler line in the source buffer.
+      setup_gitsigns(vim.tbl_extend('force', test_config, { blame_summary = 'inline' }))
+      setup_test_repo({ test_file_text = { 'one', 'two', 'three' } })
+      write_to_file(test_file, { 'ONE', 'two', 'three' })
+      git('add', test_file)
+      git('commit', '-m', 'change first line')
+      edit(test_file)
+      wait_for_attach()
+      source_buf = helpers.api.nvim_get_current_buf()
+      open_blame_panel()
+    end)
+
+    --- @return integer[] rows Source rows highlighted, in order.
+    local function source_highlights()
+      return exec_lua(function(buf)
+        local ns = assert(vim.api.nvim_get_namespaces().gitsigns_blame_win_hl)
+        local rows = {} --- @type integer[]
+        for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(buf, ns, 0, -1, {})) do
+          rows[#rows + 1] = mark[2] + 1
+        end
+        return rows
+      end, source_buf)
+    end
+
+    it('keeps the highlight while the cursor stays on the same commit', function()
+      feed('2G')
+      expectf(function()
+        eq({ 2, 3 }, (source_highlights()))
+      end)
+
+      local repainted = exec_lua(function()
+        local set_extmark = vim.api.nvim_buf_set_extmark
+        local calls = 0
+        vim.api.nvim_buf_set_extmark = function(...)
+          calls = calls + 1
+          return set_extmark(...)
+        end
+        vim.api.nvim_win_set_cursor(0, { 3, 0 })
+        vim.api.nvim_exec_autocmds('CursorMoved', { buffer = 0 })
+        vim.api.nvim_buf_set_extmark = set_extmark
+        return calls
+      end)
+      eq(0, repainted)
+      eq({ 2, 3 }, (source_highlights()))
+    end)
+
+    it('keeps the highlight until the cursor rests on another commit', function()
+      feed('2G')
+      expectf(function()
+        eq({ 2, 3 }, (source_highlights()))
+      end)
+
+      -- Even a single step to another commit, long after the last one.
+      helpers.sleep(200)
+      local rows = exec_lua(function(buf)
+        local ns = assert(vim.api.nvim_get_namespaces().gitsigns_blame_win_hl)
+        vim.api.nvim_win_set_cursor(0, { 1, 0 })
+        vim.api.nvim_exec_autocmds('CursorMoved', { buffer = 0 })
+        local ret = {} --- @type integer[]
+        for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(buf, ns, 0, -1, {})) do
+          ret[#ret + 1] = mark[2] + 1
+        end
+        return ret
+      end, source_buf)
+      eq({ 2, 3 }, rows)
+
+      expectf(function()
+        eq({ 1 }, (source_highlights()))
+      end)
+    end)
+  end)
+
   describe('blame_summary', function()
     --- Open the panel on a file whose first line is a single-line commit
     --- block followed by a two-line block, with the cursor on the first.
@@ -401,13 +477,20 @@ describe('blame', function()
       feed('jk')
 
       local panel_lines = helpers.api.nvim_buf_get_lines(0, 0, -1, false)
-      local source_virt_lines = exec_lua(function(buf)
-        local ns = assert(vim.api.nvim_get_namespaces().gitsigns_blame_win_hl)
-        local marks = vim.api.nvim_buf_get_extmarks(buf, ns, 0, -1, { details = true })
-        return #vim.tbl_filter(function(mark)
-          return mark[4].virt_lines ~= nil
-        end, marks)
-      end, source_buf)
+      local source_virt_lines --- @type integer
+      -- The commit is highlighted once the cursor rests.
+      expectf(function()
+        local marks, virt_lines = unpack(exec_lua(function(buf)
+          local ns = assert(vim.api.nvim_get_namespaces().gitsigns_blame_win_hl)
+          local marks = vim.api.nvim_buf_get_extmarks(buf, ns, 0, -1, { details = true })
+          local virt_lines = #vim.tbl_filter(function(mark)
+            return mark[4].virt_lines ~= nil
+          end, marks)
+          return { #marks, virt_lines }
+        end, source_buf))
+        assert(marks > 0, 'commit not highlighted')
+        source_virt_lines = virt_lines
+      end)
       return panel_lines, source_virt_lines
     end
 
