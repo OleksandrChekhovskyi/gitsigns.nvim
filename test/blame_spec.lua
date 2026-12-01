@@ -618,6 +618,44 @@ describe('blame', function()
     eq(result.line_widths[1] + 1, result.win_width)
   end)
 
+  describe('blame_max_width', function()
+    --- @param max_width number
+    --- @return { lines: string[], line_widths: integer[], win_width: integer }
+    local function open_panel(max_width)
+      setup_gitsigns(vim.tbl_extend('force', test_config, { blame_max_width = max_width }))
+      exec_lua(function()
+        require('gitsigns.config').config.blame_formatter = function(_, info)
+          return { { 'header' }, { ' ' }, { info.summary, 'Title' } }, false
+        end
+      end)
+      setup_test_repo({ test_file_text = { 'one', 'two' } })
+      write_to_file(test_file, { 'ONE', 'two' })
+      git('add', test_file)
+      git('commit', '-m', 'a summary that is much too long to fit in the panel')
+      edit(test_file)
+      wait_for_attach()
+      open_blame_panel()
+      return get_blame_panel_state()
+    end
+
+    it('cuts commit headers short with an ellipsis', function()
+      local result = open_panel(20)
+      eq('╺ header a summary…', result.lines[1])
+      eq(19, result.line_widths[1])
+      eq(20, result.win_width)
+      eq('╺ header init comm…', result.lines[2])
+    end)
+
+    it('takes a fraction of the editor width', function()
+      exec_lua(function()
+        vim.o.columns = 100
+      end)
+      local result = open_panel(0.25)
+      eq(25, result.win_width)
+      eq(24, result.line_widths[1])
+    end)
+  end)
+
   it('supports function side-panel formatters with highlights', function()
     setup_gitsigns(test_config)
     exec_lua(function()

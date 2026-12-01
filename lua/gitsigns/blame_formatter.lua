@@ -116,4 +116,46 @@ function M.render_line(chunks)
   return line, highlights, vim.fn.strdisplaywidth(line)
 end
 
+--- Shorten {chunks} to at most {width} display cells, ending them with an
+--- ellipsis where text was cut.
+--- @param chunks Gitsigns.BlameFmtChunk[]
+--- @param width integer
+--- @return Gitsigns.BlameFmtChunk[]
+function M.truncate_chunks(chunks, width)
+  local total = 0
+  for _, part in ipairs(chunks) do
+    total = total + vim.fn.strdisplaywidth(part[1])
+  end
+  if total <= width then
+    return chunks
+  end
+
+  local ellipsis = '…'
+  local limit = width - vim.fn.strdisplaywidth(ellipsis)
+  local ret = {} --- @type Gitsigns.BlameFmtChunk[]
+  local used = 0
+  for _, part in ipairs(chunks) do
+    local part_text, hl_group = part[1], part[2]
+    local part_width = vim.fn.strdisplaywidth(part_text)
+    if used + part_width <= limit then
+      ret[#ret + 1] = part
+      used = used + part_width
+    else
+      local kept = {} --- @type string[]
+      for i = 0, vim.fn.strchars(part_text) - 1 do
+        local char = vim.fn.strcharpart(part_text, i, 1)
+        local char_width = vim.fn.strdisplaywidth(char)
+        if used + char_width > limit then
+          break
+        end
+        kept[#kept + 1] = char
+        used = used + char_width
+      end
+      ret[#ret + 1] = { table.concat(kept) .. ellipsis, hl_group }
+      break
+    end
+  end
+  return ret
+end
+
 return M

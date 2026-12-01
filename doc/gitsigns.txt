@@ -1249,6 +1249,17 @@ blame_summary                                  *gitsigns-config-blame_summary*
     A |gitsigns-config-blame_formatter| that suppresses the summary takes
     precedence.
 
+blame_max_width                              *gitsigns-config-blame_max_width*
+    Type: `number`, Default: nil (fit the widest commit header)
+
+    Maximum width of the `:Gitsigns blame` side panel, in columns, or as a
+    fraction of 'columns' when less than 1.
+
+    The panel is as wide as its widest commit header line. Lines that do
+    not fit are cut short with an ellipsis, which lets a
+    |gitsigns-config-blame_formatter| include the commit summary without
+    the longest summary deciding the width of the panel.
+
 blame_highlight_delay                  *gitsigns-config-blame_highlight_delay*
     Type: `number`, Default: `100`
 

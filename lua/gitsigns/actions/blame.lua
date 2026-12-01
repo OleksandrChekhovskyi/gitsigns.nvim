@@ -200,6 +200,13 @@ local function render(blame, win, main_win, buf_sha)
   local main_cache = assert(cache[main_buf])
   local username = main_cache.git_obj.repo.username or ''
 
+  -- Leave a column for the heatmap at the right edge.
+  local max_width = config.blame_max_width
+  if max_width and max_width < 1 then
+    max_width = math.floor(vim.o.columns * max_width)
+  end
+  local max_text_width = max_width and math.max(math.floor(max_width) - 1, 1)
+
   local lines = {} --- @type string[]
   local highlights = {} --- @type table<integer, Gitsigns.BlameLineHighlight[]>
   local last_sha --- @type string?
@@ -245,6 +252,9 @@ local function render(blame, win, main_win, buf_sha)
       end
     end
 
+    if max_text_width then
+      line_chunks = BlameFormatter.truncate_chunks(line_chunks, max_text_width)
+    end
     local line, line_highlights, line_width = BlameFormatter.render_line(line_chunks)
     lines[i] = line
     highlights[i] = line_highlights

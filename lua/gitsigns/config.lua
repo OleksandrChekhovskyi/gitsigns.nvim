@@ -103,6 +103,7 @@ local validate = vim.validate
 --- @field blame_formatter? string|Gitsigns.BlameFormatterFun
 --- @field blame_summary boolean|'inline'
 --- @field blame_highlight_delay integer
+--- @field blame_max_width? number
 --- @field preview_config vim.api.keyset.win_config
 --- @field auto_attach boolean
 --- @field attach_to_untracked boolean
@@ -827,6 +828,21 @@ M.schema = {
 
       A |gitsigns-config-blame_formatter| that suppresses the summary takes
       precedence.
+    ]],
+  },
+
+  blame_max_width = {
+    type = 'number',
+    default = nil,
+    default_help = 'nil (fit the widest commit header)',
+    description = [[
+      Maximum width of the `:Gitsigns blame` side panel, in columns, or as a
+      fraction of 'columns' when less than 1.
+
+      The panel is as wide as its widest commit header line. Lines that do
+      not fit are cut short with an ellipsis, which lets a
+      |gitsigns-config-blame_formatter| include the commit summary without
+      the longest summary deciding the width of the panel.
     ]],
   },
 
