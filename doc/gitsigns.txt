@@ -1202,6 +1202,22 @@ blame_formatter                              *gitsigns-config-blame_formatter*
 
     The blame graph glyphs and heatmap remain renderer-controlled.
 
+blame_summary                                  *gitsigns-config-blame_summary*
+    Type: `boolean|'inline'`, Default: `true`
+
+    Where the `:Gitsigns blame` side panel shows commit summaries.
+
+    • `true`: on the second line of each commit block. A single-line block
+      has no room for one, so while the cursor is on it the summary is
+      shown in a virtual line below, and a filler line is inserted into the
+      source window to keep the two aligned.
+    • `'inline'`: on the second line of each commit block only. Lines
+      never shift as the cursor moves.
+    • `false`: nowhere.
+
+    A |gitsigns-config-blame_formatter| that suppresses the summary takes
+    precedence.
+
 trouble                                              *gitsigns-config-trouble*
     Type: `boolean`, Default: true if installed
 

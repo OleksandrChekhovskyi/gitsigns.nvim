@@ -101,6 +101,7 @@ local validate = vim.validate
 --- @field current_line_blame_formatter_nc string|Gitsigns.CurrentLineBlameFmtFun
 --- @field current_line_blame_opts Gitsigns.CurrentLineBlameOpts
 --- @field blame_formatter? string|Gitsigns.BlameFormatterFun
+--- @field blame_summary boolean|'inline'
 --- @field preview_config vim.api.keyset.win_config
 --- @field auto_attach boolean
 --- @field attach_to_untracked boolean
@@ -803,6 +804,28 @@ M.schema = {
           line for subsequent lines in the same commit block.
 
       The blame graph glyphs and heatmap remain renderer-controlled.
+    ]],
+  },
+
+  blame_summary = {
+    type = function(x)
+      return type(x) == 'boolean' or x == 'inline'
+    end,
+    type_help = "boolean|'inline'",
+    default = true,
+    description = [[
+      Where the `:Gitsigns blame` side panel shows commit summaries.
+
+      • `true`: on the second line of each commit block. A single-line block
+        has no room for one, so while the cursor is on it the summary is
+        shown in a virtual line below, and a filler line is inserted into the
+        source window to keep the two aligned.
+      • `'inline'`: on the second line of each commit block only. Lines
+        never shift as the cursor moves.
+      • `false`: nowhere.
+
+      A |gitsigns-config-blame_formatter| that suppresses the summary takes
+      precedence.
     ]],
   },
 

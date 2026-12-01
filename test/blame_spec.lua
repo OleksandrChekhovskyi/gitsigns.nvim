@@ -313,6 +313,55 @@ describe('blame', function()
     eq(false, has_hl(result.row_hls, 2, 'Comment'))
   end)
 
+  describe('blame_summary', function()
+    --- Open the panel on a file whose first line is a single-line commit
+    --- block followed by a two-line block, with the cursor on the first.
+    --- @param blame_summary boolean|'inline'
+    --- @return string[] panel_lines
+    --- @return integer source_virt_lines
+    local function open_panel(blame_summary)
+      setup_gitsigns(vim.tbl_extend('force', test_config, { blame_summary = blame_summary }))
+      setup_test_repo({ test_file_text = { 'one', 'two', 'three' } })
+      write_to_file(test_file, { 'ONE', 'two', 'three' })
+      git('add', test_file)
+      git('commit', '-m', 'change first line')
+
+      edit(test_file)
+      wait_for_attach()
+      local source_buf = helpers.api.nvim_get_current_buf()
+      open_blame_panel()
+      feed('jk')
+
+      local panel_lines = helpers.api.nvim_buf_get_lines(0, 0, -1, false)
+      local source_virt_lines = exec_lua(function(buf)
+        local ns = assert(vim.api.nvim_get_namespaces().gitsigns_blame_win_hl)
+        local marks = vim.api.nvim_buf_get_extmarks(buf, ns, 0, -1, { details = true })
+        return #vim.tbl_filter(function(mark)
+          return mark[4].virt_lines ~= nil
+        end, marks)
+      end, source_buf)
+      return panel_lines, source_virt_lines
+    end
+
+    it('expands single-line blocks under the cursor by default', function()
+      local panel_lines, source_virt_lines = open_panel(true)
+      eq('┕ init commit', panel_lines[3])
+      eq(1, source_virt_lines)
+    end)
+
+    it('keeps summaries inline with inline', function()
+      local panel_lines, source_virt_lines = open_panel('inline')
+      eq('┕ init commit', panel_lines[3])
+      eq(0, source_virt_lines)
+    end)
+
+    it('hides summaries with false', function()
+      local panel_lines, source_virt_lines = open_panel(false)
+      eq('┕', panel_lines[3])
+      eq(0, source_virt_lines)
+    end)
+  end)
+
   it('does not let repeated summary lines widen the side panel', function()
     setup_gitsigns(test_config)
     setup_test_repo({

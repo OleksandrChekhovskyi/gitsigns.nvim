@@ -225,7 +225,7 @@ local function render(blame, win, main_win, buf_sha)
       local graph = sha == next_sha and chars.first or chars.single
       local info = util.convert_blame_info(b)
       local formatted = format_side_panel(username, hash_hl, info, max_author_len)
-      show_summary = formatted.summary
+      show_summary = formatted.summary and config.blame_summary ~= false
       commit_summaries[i] = show_summary
       line_chunks = { { graph, hash_hl } } --- @type Gitsigns.BlameFmtChunk[]
       if #formatted.chunks > 0 then
@@ -404,7 +404,12 @@ local function on_cursor_moved(bufnr, blm_win, blame, commit_lines, commit_summa
     end
   end
 
-  if commit_lines[lnum] and commit_lines[lnum + 1] and commit_summaries[lnum] ~= false then
+  if
+    config.blame_summary == true
+    and commit_lines[lnum]
+    and commit_lines[lnum + 1]
+    and commit_summaries[lnum] ~= false
+  then
     local blame_info = assert(blame[lnum])
     local hash_hl = get_hash_color(blame_info.commit.abbrev_sha)
     api.nvim_buf_set_extmark(blm_bufnr, ns_hl, lnum - 1, 0, {
